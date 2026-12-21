@@ -99,6 +99,9 @@
   .booth #start > .col:nth-child(2){display:none}
   .booth #start > .col{width:100%;max-width:620px}
   .booth #startBtn{font-size:26px;padding:22px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row2 .btn.ghost{font-size:14px;padding:12px 8px}
+  #moveBox textarea{width:100%;height:90px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:12px;padding:8px}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -130,6 +133,11 @@
     <div id="pendingBox"></div>
     <button class="btn ghost" id="filesBtn">필요한 로고 파일 목록 보기</button>
     <button class="btn ghost" id="manageBtn">저장된 이미지 관리 (골라서 지우기)</button>
+    <div class="row2">
+      <button class="btn ghost" id="copyBtn">📋 저장된 이미지 복사</button>
+      <button class="btn ghost" id="dlBtn">💾 저장된 이미지 파일로 받기</button>
+    </div>
+    <div id="moveBox" class="small"></div>
     <div id="manageBox" class="hidden"></div>
     <div id="filesBox" class="hidden"></div>
     <p class="small">로고 이미지는 이 HTML 파일 옆의 <code>logos/</code> 폴더에서 불러와요. (예: <code>logos/apple.png</code>)</p></div>
@@ -485,9 +493,58 @@ document.addEventListener("drop", async e => {
   if ($("start").classList.contains("hidden")) return;
   if (!(await handleTransfer(e.dataTransfer))) noImgMsg();
 });
+/* ===== 저장된 이미지 옮기기: 복사 / 붙여넣어 가져오기 / 파일로 받기 ===== */
+const EXPORT_TAG = "LOGOQUIZ1:";
+const mine = () => allBrands.filter(b => (localImgs[b.id] || "").startsWith("data:image/"));
+const exportText = () => {
+  const o = {}; mine().forEach(b => { o[b.id] = localImgs[b.id]; });
+  return EXPORT_TAG + JSON.stringify(o);
+};
+const moveMsg = html => { $("moveBox").innerHTML = html; };
+
+$("copyBtn").onclick = async () => {
+  const n = mine().length;
+  if (!n) return moveMsg("복사할 저장된 이미지가 없어요.");
+  const text = exportText();
+  try {
+    await navigator.clipboard.writeText(text);
+    moveMsg(`✅ 이미지 ${n}장을 복사했어요. 옮겨 갈 사이트의 붙여넣기 칸에서 Ctrl+V(길게 눌러 붙여넣기) 하세요.`);
+  } catch(e){
+    moveMsg(`자동 복사가 막혀 있어요. 아래 글상자를 눌러 <b>전체 선택 → 복사</b> 해 주세요. (${n}장)<textarea id="moveTa" readonly></textarea>`);
+    const ta = $("moveTa"); ta.value = text;
+    ta.onfocus = () => ta.select();
+    ta.select();
+  }
+};
+
+$("dlBtn").onclick = () => {
+  const n = mine().length;
+  if (!n) return moveMsg("받을 저장된 이미지가 없어요.");
+  try {
+    const blob = new Blob([exportText()], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "logos.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    moveMsg(`✅ 이미지 ${n}장이 든 <b>logos.json</b> 파일을 받았어요.`);
+  } catch(e){ moveMsg("파일 받기가 막혀 있어요. 대신 '저장된 이미지 복사'를 써 주세요."); }
+};
+
+function importText(t){
+  let o;
+  try { o = JSON.parse(t.slice(EXPORT_TAG.length)); } catch(e){ return moveMsg("⚠️ 가져올 수 없는 내용이에요. 복사가 중간에 잘렸을 수 있어요."); }
+  let n = 0;
+  for (const id in o) if (allIds.has(id) && typeof o[id] === "string" && o[id].startsWith("data:image/")) { localImgs[id] = o[id]; n++; }
+  save();
+  refreshStatus(`옮겨 온 이미지 ${n}장 → `);
+  moveMsg(`✅ 이미지 ${n}장을 가져왔어요.`);
+}
+
 document.addEventListener("paste", async e => {
   if ($("start").classList.contains("hidden")) return;
   e.preventDefault();
+  const pasted = e.clipboardData.getData("text/plain");
+  if (pasted.startsWith(EXPORT_TAG)) { $("pasteBox").value = ""; importText(pasted); return; }
   const n = await handleTransfer(e.clipboardData);
   $("pasteBox").value = "";
   if (!n) noImgMsg();
