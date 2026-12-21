@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>브랜드 로고 퀴즈</title>
+<meta name="claude:search" content="브랜드 로고를 보고 이름을 맞히는 10문제 객관식 퀴즈 게임입니다. 쉬움, 중간, 어려움 순서로 출제되고 문제당 15초 제한이 있으며, 로고 이미지를 붙여넣기나 끌어다 놓기로 불러옵니다. 어두운 배경의 1280x720 화면에 맞춰 표시되고 동아리 부스용 모드가 있습니다. 로고 맞히기 게임, 브랜드 퀴즈라고도 부릅니다.">
+<style>
+  :root{
+    --bg:#0f1220; --panel:#181c30; --line:#2a3050; --text:#eef0fb; --muted:#9aa2c5;
+    --accent:#6c7bff; --ok:#2fc58a; --bad:#ef5b6b;
+    --easy:#2fc58a; --medium:#f2b53c; --hard:#ef5b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .app{width:1280px;height:720px;flex:none;display:flex;flex-direction:column;padding:28px 40px;transform-origin:center center}
+  h1{font-size:22px;margin:4px 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .btn{appearance:none;border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;width:100%}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);margin-top:10px}
+  .btn:disabled{opacity:.5;cursor:default}
+  .rules{margin:16px 0 20px;padding:0;list-style:none;display:grid;gap:8px;font-size:14px;color:var(--muted)}
+  .rules b{color:var(--text)}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:14px;color:var(--muted)}
+  .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#10131f}
+  .badge.easy{background:var(--easy)} .badge.medium{background:var(--medium)} .badge.hard{background:var(--hard)}
+  .bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-bottom:16px}
+  .bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+  .logo-box{background:#fff;border-radius:14px;height:220px;display:flex;align-items:center;justify-content:center;padding:20px;margin-bottom:16px;position:relative}
+  .logo-box img{max-width:100%;max-height:100%;object-fit:contain}
+  .missing{color:#555;text-align:center;font-size:13px;line-height:1.6}
+  .missing code{background:#eee;padding:2px 6px;border-radius:6px;font-size:12px}
+  .opts{display:grid;gap:10px}
+  .opt{appearance:none;text-align:left;background:#20264a;border:1px solid var(--line);color:var(--text);border-radius:12px;padding:14px 16px;font-size:16px;cursor:pointer;display:flex;gap:12px;align-items:center}
+  .opt:hover:not(:disabled){border-color:var(--accent)}
+  .opt .k{width:24px;height:24px;border-radius:8px;background:var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);flex:none}
+  .opt.correct{background:rgba(47,197,138,.18);border-color:var(--ok)}
+  .opt.wrong{background:rgba(239,91,107,.18);border-color:var(--bad)}
+  .opt:disabled{cursor:default}
+  .feedback{margin:14px 0 4px;font-weight:700;min-height:24px}
+  .score{font-size:56px;font-weight:800;text-align:center;margin:6px 0}
+  .score small{font-size:22px;color:var(--muted)}
+  .grade{text-align:center;color:var(--muted);margin-bottom:16px}
+  .review{display:grid;gap:6px;margin:14px 0;max-height:300px;overflow:auto}
+  .row{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:8px 10px;border-radius:10px;background:#20264a}
+  .row .ans{color:var(--muted)}
+  .row.ok span:first-child::before{content:"✓ ";color:var(--ok)}
+  .row.no span:first-child::before{content:"✗ ";color:var(--bad)}
+  .pend{display:flex;align-items:center;gap:10px;background:#20264a;border-radius:12px;padding:8px;margin-top:8px}
+  .pend img{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px}
+  .pend .pn{flex:1;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pend select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px;max-width:150px}
+  .hidden{display:none}
+  .files{font-size:12px;color:var(--muted);columns:2;column-gap:16px;margin:12px 0 0;padding-left:16px}
+  .files h4{break-after:avoid}
+  .small{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.6}
+  /* ===== 16:9 스테이지 (1280x720 기준, 화면에 맞춰 자동 확대/축소) ===== */
+  .app h1{font-size:30px;margin:0}
+  .sub{font-size:15px;margin:2px 0 14px}
+  .card{flex:1;min-height:0;overflow:auto;padding:24px 32px;border-radius:20px}
+  .btn{font-size:18px}
+  .col{min-width:0}
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:14px;font-size:14px;line-height:1.6;color:var(--muted);margin-bottom:10px}
+  .drop.on{border-color:var(--accent);background:rgba(108,123,255,.12)}
+  .mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-height:230px;overflow:auto;margin-top:8px}
+  .mitem{position:relative;background:#20264a;border-radius:10px;padding:6px;text-align:center;font-size:12px}
+  .mitem img{width:100%;height:56px;object-fit:contain;background:#fff;border-radius:6px;display:block;margin-bottom:4px}
+  .mitem button{position:absolute;top:2px;right:2px;width:30px;height:30px;border-radius:99px;border:0;background:var(--bad);color:#fff;font-size:14px;cursor:pointer}
+  .drop input{width:100%;margin-top:8px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px}
+
+  #start:not(.hidden){display:grid;grid-template-columns:1fr 1fr;column-gap:40px;align-content:start}
+  .rules{font-size:17px;gap:12px}
+
+  #game:not(.hidden){display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:auto auto 1fr auto auto;column-gap:32px}
+  #game .topbar{grid-column:1/-1;grid-row:1;font-size:16px}
+  #game .bar{grid-column:1/-1;grid-row:2}
+  #game .logo-box{grid-column:1;grid-row:3/6;height:auto;margin:0;padding:32px}
+  #game .opts{grid-column:2;grid-row:3;align-content:center;gap:14px}
+  #game .opt{padding:18px 20px;font-size:20px}
+  #game .feedback{grid-column:2;grid-row:4;margin:12px 0 8px;font-size:18px}
+  #game #nextBtn{grid-column:2;grid-row:5}
+
+  #result:not(.hidden){display:grid;grid-template-columns:1fr 1.3fr;grid-template-rows:auto auto 1fr;column-gap:40px}
+  #result .score{grid-column:1;grid-row:1;align-self:end;font-size:96px}
+  #result .grade{grid-column:1;grid-row:2;font-size:18px}
+  #result #againBtn{grid-column:1;grid-row:3;align-self:start;justify-self:center;width:100%;max-width:360px}
+  #result .review{grid-column:2;grid-row:1/4;max-height:none;margin:0;overflow:auto}
+  #result .row{font-size:16px;padding:10px 12px}
+
+  /* 제한 시간 · 부스 모드 */
+  .app{position:relative}
+  .mini{position:absolute;top:26px;right:40px;background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}
+  .timeTxt{font-weight:700;color:var(--text)}
+  #game .bar2{grid-column:1/-1;grid-row:2;display:grid;gap:6px;margin-bottom:14px}
+  #game .bar2 .bar{grid-column:auto;grid-row:auto;margin:0}
+  .tbar i{transition:none}
+  .booth #start:not(.hidden){grid-template-columns:1fr;justify-items:center;align-content:center}
+  .booth #start > .col:nth-child(2){display:none}
+  .booth #start > .col{width:100%;max-width:620px}
+  .booth #startBtn{font-size:26px;padding:22px}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <h1>🏷️ 브랜드 로고 퀴즈</h1>
+  <p class="sub">로고를 보고 브랜드 이름을 맞혀 보세요.</p>
+  <button class="mini" id="boothBtn"></button>
+
+  <!-- 시작 화면 -->
+  <section id="start" class="card">
+    <div class="col"><ul class="rules">
+      <li>한 판 <b>10문제</b> · 쉬움 2 → 중간 4 → 어려움 4 순서로 출제</li>
+      <li>보기는 <b>5개</b>, 모두 <b>같은 난이도의 브랜드</b>로만 구성돼요</li>
+      <li>난이도별 풀(pool) 20개씩, 총 <b>60개</b> 브랜드에서 매번 랜덤 출제</li>
+      <li>문제당 제한 시간 <b>15초</b> — 시간이 지나면 오답 처리돼요</li>
+      <li>중간·어려움은 로고에 <b>브랜드 이름 글자가 없는</b> 브랜드만 나와요</li>
+      <li>키보드 <b>1~5</b>로 선택, <b>Enter</b>로 다음 문제</li>
+    </ul>
+    <button class="btn" id="startBtn">게임 시작</button></div><div class="col">
+    <div id="dropzone" class="drop">
+      <b>🖼️ 구글 이미지에서 바로 가져오기</b><br>
+      이미지를 이 화면에 <b>끌어다 놓거나</b>, 이미지를 <b>복사</b>(또는 <b>이미지 주소 복사</b>)한 뒤 아래 칸에 <b>붙여넣기</b> 하세요. 갤러리에 저장할 필요가 없어요.
+      <input id="pasteBox" type="text" placeholder="여기를 눌러 붙여넣기 (Ctrl+V / 길게 눌러 붙여넣기)" autocomplete="off">
+    </div>
+    <input type="file" id="picker" accept="image/*" multiple class="hidden">
+    <button class="btn ghost" id="pickBtn">내 컴퓨터에서 로고 이미지 불러오기 (여러 장 선택)</button>
+    <div class="small" id="pickStatus">불러온 이미지: 0장 — 파일 이름에 브랜드 이름이 있으면 자동으로 인식하고, 아니면 직접 고를 수 있어요.</div>
+    <div id="pendingBox"></div>
+    <button class="btn ghost" id="filesBtn">필요한 로고 파일 목록 보기</button>
+    <button class="btn ghost" id="manageBtn">저장된 이미지 관리 (골라서 지우기)</button>
+    <div id="manageBox" class="hidden"></div>
+    <div id="filesBox" class="hidden"></div>
+    <p class="small">로고 이미지는 이 HTML 파일 옆의 <code>logos/</code> 폴더에서 불러와요. (예: <code>logos/apple.png</code>)</p></div>
+  </section>
+
+  <!-- 게임 화면 -->
+  <section id="game" class="card hidden">
+    <div class="topbar">
+      <span id="qno"></span>
+      <span id="diff" class="badge"></span>
+      <span id="timeTxt" class="timeTxt"></span>
+      <span id="scoreNow"></span>
+    </div>
+    <div class="bar2">
+      <div class="bar"><i id="prog"></i></div>
+      <div class="bar tbar"><i id="tfill"></i></div>
+    </div>
+    <div class="logo-box" id="logoBox"></div>
+    <div class="opts" id="opts"></div>
+    <div class="feedback" id="fb"></div>
+    <button class="btn hidden" id="nextBtn">다음 문제</button>
+  </section>
+
+  <!-- 결과 화면 -->
+  <section id="result" class="card hidden">
+    <div class="score"><span id="finalScore"></span><small> / 10</small></div>
+    <div class="grade" id="grade"></div>
+    <div class="review" id="review"></div>
+    <button class="btn" id="againBtn">다시 하기</button>
+  </section>
+</div>
+
+<script>
+/* ===== 브랜드 데이터 (난이도별 20개) =====
+   [id, 표시 이름]  → 이미지: logos/<id>.png  */
+const DATA = {
+  easy: [
+    ["apple","애플"],["nike","나이키"],["mcdonalds","맥도날드"],["cocacola","코카콜라"],
+    ["samsung","삼성"],["google","구글"],["starbucks","스타벅스"],["adidas","아디다스"],
+    ["netflix","넷플릭스"],["youtube","유튜브"],["facebook","페이스북"],["instagram","인스타그램"],
+    ["amazon","아마존"],["toyota","도요타"],["pepsi","펩시"],["kfc","KFC"],
+    ["disney","디즈니"],["lego","레고"],["burgerking","버거킹"],["microsoft","마이크로소프트"]
+  ],
+  // 중간·어려움: 로고에 브랜드 이름 글자가 들어가지 않는(심볼만 있는) 브랜드만 사용
+  medium: [
+    ["puma","푸마"],["lacoste","라코스트"],["ferrari","페라리"],["audi","아우디"],
+    ["mercedes","벤츠"],["hyundai","현대"],["spotify","스포티파이"],["pinterest","핀터레스트"],
+    ["adobe","어도비"],["mastercard","마스터카드"],["chevrolet","쉐보레"],["honda","혼다"],
+    ["mazda","마쓰다"],["shell","쉘"],["wikipedia","위키피디아"],["firefox","파이어폭스"],
+    ["slack","슬랙"],["airbnb","에어비앤비"],["github","깃허브"],["discord","디스코드"]
+  ],
+  hard: [
+    ["maserati","마세라티"],["mclaren","맥라렌"],["peugeot","푸조"],["citroen","시트로엥"],
+    ["renault","르노"],["subaru","스바루"],["mitsubishi","미쓰비시"],["infiniti","인피니티"],
+    ["lexus","렉서스"],["cadillac","캐딜락"],["lincoln","링컨"],["opel","오펠"],
+    ["ralphlauren","랄프로렌"],["bentley","벤틀리"],["polestar","폴스타"],["genesis","제네시스"],
+    ["montblanc","몽블랑"],["meta","메타"],["googledrive","구글 드라이브"],["xbox","엑스박스"]
+  ]
+};
+const LABEL = {easy:"쉬움", medium:"중간", hard:"어려움"};
+const PLAN  = [["easy",2],["medium",4],["hard",4]];
+const IMG_DIR = "logos/";
+const IMG_EXT = ".png";
+
+/* ===== 코드에 직접 넣은 로고 (어느 컴퓨터에서 열어도 표시됨) =====
+   형식: id: "data:image/png;base64,...."  */
+const EMBEDDED = {
+  apple: "data:image/png;base64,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"
+};
+
+const brands = {};
+for (const d in DATA) brands[d] = DATA[d].map(([id,name]) => ({id,name,diff:d}));
+
+/* ===== 유틸 ===== */
+function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const sample = (a,n) => shuffle(a).slice(0,n);
+const $ = id => document.getElementById(id);
+
+/* ===== 출제 기록: 전에 나온 문제는 덜 나오게 (브라우저에 저장) ===== */
+const SEEN_KEY = "brandLogoQuiz.seen.v1";
+let seen = {};
+try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || "{}"); } catch(e){}
+function saveSeen(){ try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch(e){} }
+
+// 많이 나온 브랜드일수록 뽑힐 확률이 낮아져요 (한 번 더 나올 때마다 확률 1/4)
+function pickQuestions(d, n){
+  const arr = brands[d];
+  const min = Math.min(...arr.map(b => seen[b.id] || 0));
+  const pool = arr.map(b => ({b, w: Math.pow(0.25, (seen[b.id] || 0) - min)}));
+  const out = [];
+  while (out.length < n && pool.length){
+    let r = Math.random() * pool.reduce((s, x) => s + x.w, 0), i = 0;
+    for (; i < pool.length - 1; i++){ r -= pool[i].w; if (r <= 0) break; }
+    const [{b}] = pool.splice(i, 1);
+    out.push(b);
+    seen[b.id] = (seen[b.id] || 0) + 1;
+  }
+  saveSeen();
+  return out;
+}
+
+/* ===== 라운드 생성 ===== */
+function buildRound(){
+  return PLAN.flatMap(([d,n]) =>
+    pickQuestions(d, n).map(b => ({
+      answer: b,
+      // 보기는 같은 난이도 풀에서만 뽑는다
+      options: shuffle([b, ...sample(brands[d].filter(x => x.id !== b.id), 4)])
+    }))
+  );
+}
+
+/* ===== 상태 ===== */
+let round = [], idx = 0, score = 0, answered = false, log = [];
+
+function show(name){
+  ["start","game","result"].forEach(s => $(s).classList.toggle("hidden", s !== name));
+}
+
+function startGame(){
+  round = buildRound(); idx = 0; score = 0; log = [];
+  clearInterval(boothTimer);
+  show("game"); renderQ();
+}
+
+function renderQ(){
+  answered = false;
+  startTimer();
+  const q = round[idx], d = q.answer.diff;
+  $("qno").textContent = `문제 ${idx+1} / 10`;
+  const badge = $("diff"); badge.textContent = LABEL[d]; badge.className = "badge " + d;
+  $("scoreNow").textContent = `점수 ${score}`;
+  $("prog").style.width = (idx/10*100) + "%";
+  $("fb").textContent = ""; $("fb").style.color = "";
+  $("nextBtn").classList.add("hidden");
+
+  const box = $("logoBox"); box.innerHTML = "";
+  const img = new Image();
+  img.alt = "브랜드 로고";
+  img.referrerPolicy = "no-referrer";
+  img.src = localImgs[q.answer.id] || EMBEDDED[q.answer.id] || (IMG_DIR + q.answer.id + IMG_EXT);
+  img.onerror = () => {
+    box.innerHTML = `<div class="missing">이미지를 찾을 수 없어요<br><code>${IMG_DIR}${q.answer.id}${IMG_EXT}</code><br>파일을 넣어 주세요</div>`;
+  };
+  box.appendChild(img);
+
+  const opts = $("opts"); opts.innerHTML = "";
+  q.options.forEach((o,i) => {
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.innerHTML = `<span class="k">${i+1}</span><span>${o.name}</span>`;
+    b.onclick = () => choose(i);
+    opts.appendChild(b);
+  });
+}
+
+function choose(i){
+  if (answered) return;
+  answered = true;
+  stopTimer();
+  const q = round[idx], picked = q.options[i], ok = picked.id === q.answer.id;
+  if (ok) score++;
+  log.push({q, picked, ok});
+  [...$("opts").children].forEach((el,k) => {
+    el.disabled = true;
+    if (q.options[k].id === q.answer.id) el.classList.add("correct");
+    else if (k === i) el.classList.add("wrong");
+  });
+  $("fb").textContent = ok ? "정답! 🎉" : `오답 — 정답은 ${q.answer.name}`;
+  $("fb").style.color = ok ? "var(--ok)" : "var(--bad)";
+  $("scoreNow").textContent = `점수 ${score}`;
+  $("prog").style.width = ((idx+1)/10*100) + "%";
+  const nb = $("nextBtn");
+  nb.textContent = idx === 9 ? "결과 보기" : "다음 문제";
+  nb.classList.remove("hidden");
+}
+
+function next(){
+  if (idx === 9) return finish();
+  idx++; renderQ();
+}
+
+function finish(){
+  show("result");
+  if (boothMode) startBoothCountdown(); else { clearInterval(boothTimer); $("againBtn").textContent = "다시 하기"; }
+  $("finalScore").textContent = score;
+  const g = score===10 ? "완벽해요! 로고 박사 🏆"
+          : score>=8  ? "대단해요! 거의 다 맞혔어요 👏"
+          : score>=5  ? "좋아요! 한 번 더 도전해 볼까요? 🙂"
+          :             "다음엔 더 잘할 수 있어요 💪";
+  $("grade").textContent = g;
+  $("review").innerHTML = log.map((l,i) =>
+    `<div class="row ${l.ok?"ok":"no"}"><span>${i+1}. [${LABEL[l.q.answer.diff]}] ${l.q.answer.name}</span><span class="ans">${l.ok ? "" : (l.picked ? "내 답: " + l.picked.name : "시간 초과")}</span></div>`
+  ).join("");
+}
+
+/* ===== 로고 파일 목록 ===== */
+$("filesBtn").onclick = () => {
+  const box = $("filesBox");
+  if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+  box.innerHTML = ["easy","medium","hard"].map(d =>
+    `<h4 style="margin:14px 0 4px">${LABEL[d]} (20)</h4><ul class="files">` +
+    brands[d].map(b => `<li>${b.id}${IMG_EXT} — ${b.name}</li>`).join("") + `</ul>`
+  ).join("");
+  box.classList.remove("hidden");
+};
+
+/* ===== 내 컴퓨터에서 이미지 불러오기 (파일명 = 브랜드 ID) ===== */
+const localImgs = {};
+const allBrands = Object.values(brands).flat();
+const allIds = new Set(allBrands.map(b => b.id));
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
+  .toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9가-힣]/g, "");
+const byKey = {};
+allBrands.forEach(b => { byKey[b.id] = b.id; byKey[norm(b.name + ".x")] = b.id; });
+const idsLongFirst = [...allIds].sort((a, b) => b.length - a.length);
+// 파일명 → 브랜드 ID (정확히 일치 > 한글 이름 일치 > 파일명에 ID 포함)
+function matchId(filename){
+  const n = norm(filename);
+  if (byKey[n]) return byKey[n];
+  return idsLongFirst.find(id => n.includes(id)) || null;
+}
+$("pickBtn").onclick = () => $("picker").click();
+const pending = []; // 이름으로 인식하지 못한 파일 {name, url}
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nameOf = id => allBrands.find(b => b.id === id).name;
+
+function refreshStatus(note){
+  const have = id => localImgs[id] || EMBEDDED[id];
+  const n = [...allIds].filter(have).length;
+  const missing = [...allIds].filter(id => !have(id));
+  let html = (note || "") + `인식된 이미지: <b>${n}장</b> / 60장`;
+  html += missing.length ? `<br>아직 없는 브랜드: ${missing.map(nameOf).join(", ")}` : "<br>✅ 모두 준비됐어요!";
+  $("pickStatus").innerHTML = html;
+  renderManage();
+  renderPending();
+}
+
+function renderPending(){
+  const box = $("pendingBox");
+  if (!pending.length) { box.innerHTML = ""; return; }
+  const optHtml = `<option value="">브랜드 선택…</option>` + ["easy","medium","hard"].map(d =>
+    `<optgroup label="${LABEL[d]}">` +
+    brands[d].map(b => `<option value="${b.id}">${localImgs[b.id] ? "✓ " : ""}${b.name}</option>`).join("") +
+    `</optgroup>`).join("");
+  box.innerHTML = `<p class="small">⚠️ 이름으로 인식하지 못한 ${pending.length}장 — 이미지를 보고 브랜드를 직접 골라 주세요.</p>` +
+    pending.map((p, i) =>
+      `<div class="pend"><img src="${p.url}" alt="" referrerpolicy="no-referrer"><div class="pn">${esc(p.name)}</div><select data-i="${i}">${optHtml}</select></div>`
+    ).join("");
+  box.querySelectorAll("select").forEach(s => s.onchange = () => {
+    if (!s.value) return;
+    const i = +s.dataset.i;
+    setImg(s.value, pending[i].url);
+    pending.splice(i, 1);
+    refreshStatus();
+  });
+}
+
+$("picker").onchange = async e => {
+  const files = [...e.target.files];
+  await Promise.all(files.map(f => new Promise(res => {
+    const r = new FileReader();
+    r.onload = async () => { await addIncoming(f.name, r.result); res(); };
+    r.onerror = () => res();
+    r.readAsDataURL(f);
+  })));
+  e.target.value = ""; // 같은 파일을 다시 선택해도 동작하도록 초기화
+  refreshStatus(`선택한 파일 ${files.length}개 → `);
+};
+
+/* ===== 저장 / 붙여넣기 / 끌어다 놓기 ===== */
+const STORE_KEY = "brandLogoQuiz.imgs.v1";
+function save(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(localImgs)); }
+  catch(e){ $("pickStatus").insertAdjacentHTML("beforeend", "<br>⚠️ 저장 공간이 부족해서 새로고침하면 일부가 사라질 수 있어요."); }
+}
+function setImg(id, url){ localImgs[id] = url; save(); }
+try { Object.assign(localImgs, JSON.parse(localStorage.getItem(STORE_KEY) || "{}")); } catch(e){}
+
+// 큰 이미지는 작게 줄여서 저장 (갤러리/저장공간 절약)
+function shrink(dataUrl, max = 320){
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      if (!im.width || !im.height) return res(dataUrl);
+      const k = Math.min(1, max / Math.max(im.width, im.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      try { res(c.toDataURL("image/png")); } catch(e){ res(dataUrl); }
+    };
+    im.onerror = () => res(dataUrl);
+    im.src = dataUrl;
+  });
+}
+
+// 이미지 주소 → 이미지 데이터(data URL)로 변환 (사이트가 허용하지 않으면 실패)
+async function urlToData(u){
+  const res = await fetch(u, {mode:"cors", referrerPolicy:"no-referrer"});
+  if (!res.ok) throw new Error("http " + res.status);
+  const blob = await res.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("not image");
+  return await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
+}
+
+// 성공하면 true, 주소를 데이터로 바꾸지 못하면 false (깨질 수 있는 주소는 저장하지 않음)
+async function addIncoming(name, src){
+  let data = src;
+  if (!src.startsWith("data:")) {
+    try { data = await urlToData(src); } catch(e){ return false; }
+  }
+  const url = await shrink(data);
+  const id = matchId(name);
+  if (id) setImg(id, url); else pending.push({name, url});
+  return true;
+}
+
+function cleanUrl(u){
+  try { const q = new URL(u).searchParams.get("imgurl"); if (q) return q; } catch(e){}
+  return u;
+}
+const urlFromText = t => { const m = (t || "").match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : null; };
+const urlFromHtml = h => { const m = (h || "").match(/<img[^>]+src=["']([^"']+)["']/i); return m ? m[1] : null; };
+function nameFromUrl(u){
+  try { return decodeURIComponent(new URL(u).pathname.split("/").pop()) || "이미지"; } catch(e){ return "이미지"; }
+}
+
+// 끌어다 놓기 / 붙여넣기로 들어온 데이터 처리 (이미지 파일, 이미지 자체, 이미지 주소 모두 지원)
+async function handleTransfer(dt){
+  let n = 0;
+  const files = [...(dt.files || [])].filter(f => f.type.startsWith("image/"));
+  let u = null;
+  if (!files.length)
+    u = cleanUrl(urlFromHtml(dt.getData("text/html")) || urlFromText(dt.getData("text/uri-list")) || urlFromText(dt.getData("text/plain")));
+  for (const f of files){
+    const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+    await addIncoming(f.name, data); n++;
+  }
+  let blocked = false;
+  if (u){ if (await addIncoming(nameFromUrl(u), u)) n++; else blocked = true; }
+  if (n) refreshStatus(`${n}장 추가 → `);
+  if (blocked) $("pickStatus").insertAdjacentHTML("beforeend",
+    "<br>⚠️ 이 사이트는 이미지 저장을 막고 있어요. 이미지를 <b>우클릭 → 이미지 복사</b> 한 뒤 붙여넣어 주세요.");
+  return n + (blocked ? 1 : 0);
+}
+
+const dz = $("dropzone");
+const noImgMsg = () => $("pickStatus").insertAdjacentHTML("beforeend", "<br>이미지를 인식하지 못했어요. 이미지 주소를 복사해서 붙여넣어 보세요.");
+document.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("on"); });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) dz.classList.remove("on"); });
+document.addEventListener("drop", async e => {
+  e.preventDefault(); dz.classList.remove("on");
+  if ($("start").classList.contains("hidden")) return;
+  if (!(await handleTransfer(e.dataTransfer))) noImgMsg();
+});
+document.addEventListener("paste", async e => {
+  if ($("start").classList.contains("hidden")) return;
+  e.preventDefault();
+  const n = await handleTransfer(e.clipboardData);
+  $("pasteBox").value = "";
+  if (!n) noImgMsg();
+});
+// 저장된 이미지 관리: 한 장씩만 골라서 지울 수 있어요 (전체 삭제 없음)
+function renderManage(){
+  const box = $("manageBox");
+  if (box.classList.contains("hidden")) return;
+  const list = allBrands.filter(b => localImgs[b.id]);
+  box.innerHTML = list.length
+    ? `<p class="small">지울 이미지의 ✕를 누르세요. 누른 이미지 한 장만 지워져요.</p><div class="mgrid">` +
+      list.map(b => `<div class="mitem"><img src="${localImgs[b.id]}" alt="" referrerpolicy="no-referrer"><span>${b.name}</span><button data-id="${b.id}" aria-label="${b.name} 삭제">✕</button></div>`).join("") +
+      `</div>`
+    : `<p class="small">저장된 이미지가 없어요.</p>`;
+  box.querySelectorAll("button").forEach(btn => btn.onclick = () => {
+    const id = btn.dataset.id;
+    if (!confirm(`'${nameOf(id)}' 이미지를 지울까요?`)) return;
+    delete localImgs[id];
+    save();
+    refreshStatus();
+  });
+}
+$("manageBtn").onclick = () => { $("manageBox").classList.toggle("hidden"); renderManage(); };
+if (Object.keys(localImgs).length) refreshStatus("저장해 둔 이미지를 불러왔어요 → ");
+
+/* ===== 제한 시간 ===== */
+const TIME_LIMIT = 15; // 문제당 제한 시간(초)
+let timerId = null, deadline = 0;
+function stopTimer(){ clearInterval(timerId); timerId = null; }
+function startTimer(){
+  stopTimer();
+  deadline = Date.now() + TIME_LIMIT * 1000;
+  tick();
+  timerId = setInterval(tick, 100);
+}
+function tick(){
+  const left = Math.max(0, deadline - Date.now());
+  const sec = Math.ceil(left / 1000);
+  $("timeTxt").textContent = `⏱ ${sec}초`;
+  const f = $("tfill");
+  f.style.width = (left / (TIME_LIMIT * 1000) * 100) + "%";
+  f.style.background = sec <= 5 ? "var(--bad)" : "var(--ok)";
+  if (left <= 0){ stopTimer(); timeOut(); }
+}
+function timeOut(){
+  if (answered) return;
+  answered = true;
+  const q = round[idx];
+  log.push({q, picked: null, ok: false});
+  [...$("opts").children].forEach((el, k) => {
+    el.disabled = true;
+    if (q.options[k].id === q.answer.id) el.classList.add("correct");
+  });
+  $("fb").textContent = `시간 초과! 정답은 ${q.answer.name}`;
+  $("fb").style.color = "var(--bad)";
+  $("prog").style.width = ((idx + 1) / 10 * 100) + "%";
+  const nb = $("nextBtn");
+  nb.textContent = idx === 9 ? "결과 보기" : "다음 문제";
+  nb.classList.remove("hidden");
+}
+
+/* ===== 부스 모드: 설정 화면 숨김 + 결과 화면 후 자동으로 처음 화면 복귀 ===== */
+const BOOTH_KEY = "brandLogoQuiz.booth.v1", BOOTH_RETURN_SEC = 20;
+let boothMode = false, boothTimer = null;
+try { boothMode = localStorage.getItem(BOOTH_KEY) === "1"; } catch(e){}
+function applyBooth(){
+  document.body.classList.toggle("booth", boothMode);
+  $("boothBtn").textContent = boothMode ? "부스 모드: 켜짐" : "부스 모드: 꺼짐";
+  try { localStorage.setItem(BOOTH_KEY, boothMode ? "1" : "0"); } catch(e){}
+}
+function goStart(){ clearInterval(boothTimer); stopTimer(); show("start"); }
+function startBoothCountdown(){
+  clearInterval(boothTimer);
+  let left = BOOTH_RETURN_SEC;
+  const btn = $("againBtn");
+  const paint = () => { btn.textContent = `다음 사람 시작하기 (${left}초 후 자동)`; };
+  paint();
+  boothTimer = setInterval(() => { left--; if (left <= 0) goStart(); else paint(); }, 1000);
+}
+$("boothBtn").onclick = () => { boothMode = !boothMode; applyBooth(); };
+applyBooth();
+
+/* ===== 16:9 화면 맞춤 ===== */
+function fit(){
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  $("app").style.transform = `scale(${s})`;
+}
+addEventListener("resize", fit);
+fit();
+
+/* ===== 이벤트 ===== */
+$("startBtn").onclick = startGame;
+$("againBtn").onclick = () => boothMode ? goStart() : startGame();
+$("nextBtn").onclick = next;
+document.addEventListener("keydown", e => {
+  if ($("game").classList.contains("hidden")) return;
+  if (!answered && ["1","2","3","4","5"].includes(e.key)) choose(+e.key - 1);
+  else if (answered && e.key === "Enter") next();
+});
+</script>
+</body>
+</html>
