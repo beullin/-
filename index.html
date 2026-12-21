@@ -100,6 +100,10 @@
   .booth #start > .col{width:100%;max-width:620px}
   .booth #startBtn{font-size:26px;padding:22px}
   #fsBtn{right:176px}
+  .ltabs{display:flex;gap:8px;margin-bottom:12px}
+  .ltabs button{flex:1;appearance:none;border:1px solid var(--line);background:#20264a;color:var(--text);border-radius:10px;padding:10px 6px;font-size:15px;font-weight:600;cursor:pointer}
+  .ltabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .lgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .row2 .btn.ghost{font-size:14px;padding:12px 8px}
   #moveBox textarea{width:100%;height:90px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:12px;padding:8px}
@@ -124,25 +128,10 @@
       <li>키보드 <b>1~5</b>로 선택, <b>Enter</b>로 다음 문제</li>
     </ul>
     <button class="btn" id="startBtn">게임 시작</button></div><div class="col">
-    <div id="dropzone" class="drop">
-      <b>🖼️ 구글 이미지에서 바로 가져오기</b><br>
-      이미지를 이 화면에 <b>끌어다 놓거나</b>, 이미지를 <b>복사</b>(또는 <b>이미지 주소 복사</b>)한 뒤 아래 칸에 <b>붙여넣기</b> 하세요. 갤러리에 저장할 필요가 없어요.
-      <input id="pasteBox" type="text" placeholder="여기를 눌러 붙여넣기 (Ctrl+V / 길게 눌러 붙여넣기)" autocomplete="off">
-    </div>
-    <input type="file" id="picker" accept="image/*" multiple class="hidden">
-    <button class="btn ghost" id="pickBtn">내 컴퓨터에서 로고 이미지 불러오기 (여러 장 선택)</button>
-    <div class="small" id="pickStatus">불러온 이미지: 0장 — 파일 이름에 브랜드 이름이 있으면 자동으로 인식하고, 아니면 직접 고를 수 있어요.</div>
-    <div id="pendingBox"></div>
-    <button class="btn ghost" id="filesBtn">필요한 로고 파일 목록 보기</button>
-    <button class="btn ghost" id="manageBtn">저장된 이미지 관리 (골라서 지우기)</button>
-    <div class="row2">
-      <button class="btn ghost" id="copyBtn">📋 저장된 이미지 복사</button>
-      <button class="btn ghost" id="dlBtn">💾 저장된 이미지 파일로 받기</button>
-    </div>
-    <div id="moveBox" class="small"></div>
-    <div id="manageBox" class="hidden"></div>
-    <div id="filesBox" class="hidden"></div>
-    <p class="small">로고 이미지는 이 HTML 파일 옆의 <code>logos/</code> 폴더에서 불러와요. (예: <code>logos/apple.png</code>)</p></div>
+    <b style="font-size:18px">📋 문제 목록</b>
+    <p class="small" style="margin:6px 0 12px">난이도별로 출제되는 브랜드예요. (각 20개, 총 60개)</p>
+    <div class="ltabs" id="listTabs"></div>
+    <div class="lgrid" id="listGrid"></div></div>
   </section>
 
   <!-- 게임 화면 -->
@@ -339,7 +328,7 @@ function renderQ(){
   const img = new Image();
   img.alt = "브랜드 로고";
   img.referrerPolicy = "no-referrer";
-  img.src = localImgs[q.answer.id] || EMBEDDED[q.answer.id] || (IMG_DIR + q.answer.id + IMG_EXT);
+  img.src = EMBEDDED[q.answer.id] || (IMG_DIR + q.answer.id + IMG_EXT);
   img.onerror = () => {
     box.innerHTML = `<div class="missing">이미지를 찾을 수 없어요<br><code>${IMG_DIR}${q.answer.id}${IMG_EXT}</code><br>파일을 넣어 주세요</div>`;
   };
@@ -395,241 +384,16 @@ function finish(){
   ).join("");
 }
 
-/* ===== 로고 파일 목록 ===== */
-$("filesBtn").onclick = () => {
-  const box = $("filesBox");
-  if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
-  box.innerHTML = ["easy","medium","hard"].map(d =>
-    `<h4 style="margin:14px 0 4px">${LABEL[d]} (20)</h4><ul class="files">` +
-    brands[d].map(b => `<li>${b.id}${IMG_EXT} — ${b.name}</li>`).join("") + `</ul>`
-  ).join("");
-  box.classList.remove("hidden");
-};
-
-/* ===== 내 컴퓨터에서 이미지 불러오기 (파일명 = 브랜드 ID) ===== */
-const localImgs = {};
-const allBrands = Object.values(brands).flat();
-const allIds = new Set(allBrands.map(b => b.id));
-const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
-  .toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9가-힣]/g, "");
-const byKey = {};
-allBrands.forEach(b => { byKey[b.id] = b.id; byKey[norm(b.name + ".x")] = b.id; });
-const idsLongFirst = [...allIds].sort((a, b) => b.length - a.length);
-// 파일명 → 브랜드 ID (정확히 일치 > 한글 이름 일치 > 파일명에 ID 포함)
-function matchId(filename){
-  const n = norm(filename);
-  if (byKey[n]) return byKey[n];
-  return idsLongFirst.find(id => n.includes(id)) || null;
+/* ===== 문제 목록 (난이도별 브랜드 확인) ===== */
+let listTab = "easy";
+function renderList(){
+  $("listTabs").innerHTML = ["easy","medium","hard"].map(d =>
+    `<button data-d="${d}" class="${d === listTab ? "on" : ""}">${LABEL[d]} (${brands[d].length})</button>`).join("");
+  $("listTabs").querySelectorAll("button").forEach(btn => btn.onclick = () => { listTab = btn.dataset.d; renderList(); });
+  $("listGrid").innerHTML = brands[listTab].map(b =>
+    `<div class="mitem"><img src="${EMBEDDED[b.id] || (IMG_DIR + b.id + IMG_EXT)}" alt=""><span>${b.name}</span></div>`).join("");
 }
-$("pickBtn").onclick = () => $("picker").click();
-const pending = []; // 이름으로 인식하지 못한 파일 {name, url}
-const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const nameOf = id => allBrands.find(b => b.id === id).name;
-
-function refreshStatus(note){
-  const have = id => localImgs[id] || EMBEDDED[id];
-  const n = [...allIds].filter(have).length;
-  const missing = [...allIds].filter(id => !have(id));
-  let html = (note || "") + `인식된 이미지: <b>${n}장</b> / 60장`;
-  html += missing.length ? `<br>아직 없는 브랜드: ${missing.map(nameOf).join(", ")}` : "<br>✅ 모두 준비됐어요!";
-  $("pickStatus").innerHTML = html;
-  renderManage();
-  renderPending();
-}
-
-function renderPending(){
-  const box = $("pendingBox");
-  if (!pending.length) { box.innerHTML = ""; return; }
-  const optHtml = `<option value="">브랜드 선택…</option>` + ["easy","medium","hard"].map(d =>
-    `<optgroup label="${LABEL[d]}">` +
-    brands[d].map(b => `<option value="${b.id}">${localImgs[b.id] ? "✓ " : ""}${b.name}</option>`).join("") +
-    `</optgroup>`).join("");
-  box.innerHTML = `<p class="small">⚠️ 이름으로 인식하지 못한 ${pending.length}장 — 이미지를 보고 브랜드를 직접 골라 주세요.</p>` +
-    pending.map((p, i) =>
-      `<div class="pend"><img src="${p.url}" alt="" referrerpolicy="no-referrer"><div class="pn">${esc(p.name)}</div><select data-i="${i}">${optHtml}</select></div>`
-    ).join("");
-  box.querySelectorAll("select").forEach(s => s.onchange = () => {
-    if (!s.value) return;
-    const i = +s.dataset.i;
-    setImg(s.value, pending[i].url);
-    pending.splice(i, 1);
-    refreshStatus();
-  });
-}
-
-$("picker").onchange = async e => {
-  const files = [...e.target.files];
-  await Promise.all(files.map(f => new Promise(res => {
-    const r = new FileReader();
-    r.onload = async () => { await addIncoming(f.name, r.result); res(); };
-    r.onerror = () => res();
-    r.readAsDataURL(f);
-  })));
-  e.target.value = ""; // 같은 파일을 다시 선택해도 동작하도록 초기화
-  refreshStatus(`선택한 파일 ${files.length}개 → `);
-};
-
-/* ===== 저장 / 붙여넣기 / 끌어다 놓기 ===== */
-const STORE_KEY = "brandLogoQuiz.imgs.v1";
-function save(){
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(localImgs)); }
-  catch(e){ $("pickStatus").insertAdjacentHTML("beforeend", "<br>⚠️ 저장 공간이 부족해서 새로고침하면 일부가 사라질 수 있어요."); }
-}
-function setImg(id, url){ localImgs[id] = url; save(); }
-try { Object.assign(localImgs, JSON.parse(localStorage.getItem(STORE_KEY) || "{}")); } catch(e){}
-
-// 큰 이미지는 작게 줄여서 저장 (갤러리/저장공간 절약)
-function shrink(dataUrl, max = 320){
-  return new Promise(res => {
-    const im = new Image();
-    im.onload = () => {
-      if (!im.width || !im.height) return res(dataUrl);
-      const k = Math.min(1, max / Math.max(im.width, im.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-      try { res(c.toDataURL("image/png")); } catch(e){ res(dataUrl); }
-    };
-    im.onerror = () => res(dataUrl);
-    im.src = dataUrl;
-  });
-}
-
-// 이미지 주소 → 이미지 데이터(data URL)로 변환 (사이트가 허용하지 않으면 실패)
-async function urlToData(u){
-  const res = await fetch(u, {mode:"cors", referrerPolicy:"no-referrer"});
-  if (!res.ok) throw new Error("http " + res.status);
-  const blob = await res.blob();
-  if (!blob.type.startsWith("image/")) throw new Error("not image");
-  return await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
-}
-
-// 성공하면 true, 주소를 데이터로 바꾸지 못하면 false (깨질 수 있는 주소는 저장하지 않음)
-async function addIncoming(name, src){
-  let data = src;
-  if (!src.startsWith("data:")) {
-    try { data = await urlToData(src); } catch(e){ return false; }
-  }
-  const url = await shrink(data);
-  const id = matchId(name);
-  if (id) setImg(id, url); else pending.push({name, url});
-  return true;
-}
-
-function cleanUrl(u){
-  try { const q = new URL(u).searchParams.get("imgurl"); if (q) return q; } catch(e){}
-  return u;
-}
-const urlFromText = t => { const m = (t || "").match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : null; };
-const urlFromHtml = h => { const m = (h || "").match(/<img[^>]+src=["']([^"']+)["']/i); return m ? m[1] : null; };
-function nameFromUrl(u){
-  try { return decodeURIComponent(new URL(u).pathname.split("/").pop()) || "이미지"; } catch(e){ return "이미지"; }
-}
-
-// 끌어다 놓기 / 붙여넣기로 들어온 데이터 처리 (이미지 파일, 이미지 자체, 이미지 주소 모두 지원)
-async function handleTransfer(dt){
-  let n = 0;
-  const files = [...(dt.files || [])].filter(f => f.type.startsWith("image/"));
-  let u = null;
-  if (!files.length)
-    u = cleanUrl(urlFromHtml(dt.getData("text/html")) || urlFromText(dt.getData("text/uri-list")) || urlFromText(dt.getData("text/plain")));
-  for (const f of files){
-    const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
-    await addIncoming(f.name, data); n++;
-  }
-  let blocked = false;
-  if (u){ if (await addIncoming(nameFromUrl(u), u)) n++; else blocked = true; }
-  if (n) refreshStatus(`${n}장 추가 → `);
-  if (blocked) $("pickStatus").insertAdjacentHTML("beforeend",
-    "<br>⚠️ 이 사이트는 이미지 저장을 막고 있어요. 이미지를 <b>우클릭 → 이미지 복사</b> 한 뒤 붙여넣어 주세요.");
-  return n + (blocked ? 1 : 0);
-}
-
-const dz = $("dropzone");
-const noImgMsg = () => $("pickStatus").insertAdjacentHTML("beforeend", "<br>이미지를 인식하지 못했어요. 이미지 주소를 복사해서 붙여넣어 보세요.");
-document.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("on"); });
-document.addEventListener("dragleave", e => { if (!e.relatedTarget) dz.classList.remove("on"); });
-document.addEventListener("drop", async e => {
-  e.preventDefault(); dz.classList.remove("on");
-  if ($("start").classList.contains("hidden")) return;
-  if (!(await handleTransfer(e.dataTransfer))) noImgMsg();
-});
-/* ===== 저장된 이미지 옮기기: 복사 / 붙여넣어 가져오기 / 파일로 받기 ===== */
-const EXPORT_TAG = "LOGOQUIZ1:";
-const mine = () => allBrands.filter(b => (localImgs[b.id] || "").startsWith("data:image/"));
-const exportText = () => {
-  const o = {}; mine().forEach(b => { o[b.id] = localImgs[b.id]; });
-  return EXPORT_TAG + JSON.stringify(o);
-};
-const moveMsg = html => { $("moveBox").innerHTML = html; };
-
-$("copyBtn").onclick = async () => {
-  const n = mine().length;
-  if (!n) return moveMsg("복사할 저장된 이미지가 없어요.");
-  const text = exportText();
-  try {
-    await navigator.clipboard.writeText(text);
-    moveMsg(`✅ 이미지 ${n}장을 복사했어요. 옮겨 갈 사이트의 붙여넣기 칸에서 Ctrl+V(길게 눌러 붙여넣기) 하세요.`);
-  } catch(e){
-    moveMsg(`자동 복사가 막혀 있어요. 아래 글상자를 눌러 <b>전체 선택 → 복사</b> 해 주세요. (${n}장)<textarea id="moveTa" readonly></textarea>`);
-    const ta = $("moveTa"); ta.value = text;
-    ta.onfocus = () => ta.select();
-    ta.select();
-  }
-};
-
-$("dlBtn").onclick = () => {
-  const n = mine().length;
-  if (!n) return moveMsg("받을 저장된 이미지가 없어요.");
-  try {
-    const blob = new Blob([exportText()], {type:"application/json"});
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "logos.json";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    moveMsg(`✅ 이미지 ${n}장이 든 <b>logos.json</b> 파일을 받았어요.`);
-  } catch(e){ moveMsg("파일 받기가 막혀 있어요. 대신 '저장된 이미지 복사'를 써 주세요."); }
-};
-
-function importText(t){
-  let o;
-  try { o = JSON.parse(t.slice(EXPORT_TAG.length)); } catch(e){ return moveMsg("⚠️ 가져올 수 없는 내용이에요. 복사가 중간에 잘렸을 수 있어요."); }
-  let n = 0;
-  for (const id in o) if (allIds.has(id) && typeof o[id] === "string" && o[id].startsWith("data:image/")) { localImgs[id] = o[id]; n++; }
-  save();
-  refreshStatus(`옮겨 온 이미지 ${n}장 → `);
-  moveMsg(`✅ 이미지 ${n}장을 가져왔어요.`);
-}
-
-document.addEventListener("paste", async e => {
-  if ($("start").classList.contains("hidden")) return;
-  e.preventDefault();
-  const pasted = e.clipboardData.getData("text/plain");
-  if (pasted.startsWith(EXPORT_TAG)) { $("pasteBox").value = ""; importText(pasted); return; }
-  const n = await handleTransfer(e.clipboardData);
-  $("pasteBox").value = "";
-  if (!n) noImgMsg();
-});
-// 저장된 이미지 관리: 한 장씩만 골라서 지울 수 있어요 (전체 삭제 없음)
-function renderManage(){
-  const box = $("manageBox");
-  if (box.classList.contains("hidden")) return;
-  const list = allBrands.filter(b => localImgs[b.id]);
-  box.innerHTML = list.length
-    ? `<p class="small">지울 이미지의 ✕를 누르세요. 누른 이미지 한 장만 지워져요.</p><div class="mgrid">` +
-      list.map(b => `<div class="mitem"><img src="${localImgs[b.id]}" alt="" referrerpolicy="no-referrer"><span>${b.name}</span><button data-id="${b.id}" aria-label="${b.name} 삭제">✕</button></div>`).join("") +
-      `</div>`
-    : `<p class="small">저장된 이미지가 없어요.</p>`;
-  box.querySelectorAll("button").forEach(btn => btn.onclick = () => {
-    const id = btn.dataset.id;
-    if (!confirm(`'${nameOf(id)}' 이미지를 지울까요?`)) return;
-    delete localImgs[id];
-    save();
-    refreshStatus();
-  });
-}
-$("manageBtn").onclick = () => { $("manageBox").classList.toggle("hidden"); renderManage(); };
-if (Object.keys(localImgs).length) refreshStatus("저장해 둔 이미지를 불러왔어요 → ");
+renderList();
 
 /* ===== 제한 시간 ===== */
 const TIME_LIMIT = 15; // 문제당 제한 시간(초)
