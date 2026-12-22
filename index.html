@@ -84,6 +84,9 @@
   #result:not(.hidden){display:grid;grid-template-columns:1fr 1.3fr;grid-template-rows:auto auto 1fr;column-gap:40px}
   #result .score{grid-column:1;grid-row:1;align-self:end;font-size:96px}
   #result .grade{grid-column:1;grid-row:2;font-size:18px}
+  .mult{font-size:64px;font-weight:800;line-height:1.1;margin:4px 0 6px}
+  .mult.lose{color:var(--bad)} .mult.x2{color:var(--medium)} .mult.x3{color:var(--ok)} .mult.x4{color:var(--accent)}
+  .rule{font-size:14px;margin-top:10px;color:var(--muted)}
   #result #againBtn{grid-column:1;grid-row:3;align-self:start;justify-self:center;width:100%;max-width:360px}
   #result .review{grid-column:2;grid-row:1/4;max-height:none;margin:0;overflow:auto}
   #result .row{font-size:16px;padding:10px 12px}
@@ -374,11 +377,12 @@ function finish(){
   show("result");
   if (boothMode) startBoothCountdown(); else { clearInterval(boothTimer); $("againBtn").textContent = "메뉴로 돌아가기"; }
   $("finalScore").textContent = score;
-  const g = score===10 ? "완벽해요! 로고 박사 🏆"
-          : score>=8  ? "대단해요! 거의 다 맞혔어요 👏"
-          : score>=5  ? "좋아요! 한 번 더 도전해 볼까요? 🙂"
-          :             "다음엔 더 잘할 수 있어요 💪";
-  $("grade").textContent = g;
+  const tier = score >= 9 ? {cls:"x4",   big:"4배",  msg:"대단해요! 최고 등급이에요 🏆"}
+             : score >= 7 ? {cls:"x3",   big:"3배",  msg:"훌륭해요! 3배를 받았어요 👏"}
+             : score >= 5 ? {cls:"x2",   big:"2배",  msg:"좋아요! 2배를 받았어요 🙂"}
+             :              {cls:"lose", big:"잃음", msg:"아쉽지만 이번엔 잃었어요. 다시 도전해 보세요 💪"};
+  $("grade").innerHTML = `<div class="mult ${tier.cls}">${tier.big}</div><div>${tier.msg}</div>` +
+    `<div class="rule">0~4개 잃음 · 5~6개 2배 · 7~8개 3배 · 9~10개 4배</div>`;
   $("review").innerHTML = log.map((l,i) =>
     `<div class="row ${l.ok?"ok":"no"}"><span>${i+1}. [${LABEL[l.q.answer.diff]}] ${l.q.answer.name}</span><span class="ans">${l.ok ? "" : (l.picked ? "내 답: " + l.picked.name : "시간 초과")}</span></div>`
   ).join("");
